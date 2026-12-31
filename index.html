@@ -1,0 +1,137 @@
+﻿<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#070707">
+<link rel="manifest" href="./manifest.json">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<title>Uso das IAs</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:530px;padding:26px 16px 40px;background:#070707;color:#fafafa;font:15px system-ui,sans-serif;font-variant-numeric:tabular-nums;--accent:#ff7a1a}
+header,h2,.row,.stats{display:flex;align-items:center;gap:10px}
+h1{margin:0;font-size:clamp(21px,6vw,29px);letter-spacing:-1px}
+button{margin-left:auto;background:#171717;border:1px solid #393939;color:#eee;padding:0 12px;height:44px;border-radius:12px;font-weight:600}
+button span{color:var(--accent);font-size:19px;vertical-align:middle}
+button:disabled{opacity:.55}
+#stamp,small{display:block;color:#aaa;font-size:12px;margin-top:8px}
+#notice{color:#ffab71;font-size:13px}
+article{background:#111;border:1px solid #252525;border-top:2px solid var(--accent);border-radius:15px;padding:16px 18px;margin-top:15px}
+h2{font-size:18px;letter-spacing:-.4px;margin:0 0 15px}
+h2:before{content:attr(data-id);font:12px monospace;color:var(--accent);border-right:1px solid #444;padding-right:10px}
+em{margin-left:auto;font:600 11px system-ui;text-transform:uppercase;letter-spacing:1px;color:var(--accent);background:#311c0f;padding:4px 8px;border-radius:6px}
+.row{justify-content:space-between;margin-top:14px;font-size:14px}
+b{color:var(--accent)}
+.track{background:#303030;height:7px;border-radius:8px;margin-top:7px;overflow:hidden}
+.track div{height:100%;border-radius:8px;background:var(--accent)}
+.stats div{flex:1;color:#bbb;font-size:13px}
+.stats div+div{border-left:1px solid #333;padding-left:16px}
+strong{display:block;color:white;font-size:clamp(17px,5vw,23px);margin-top:3px;overflow-wrap:anywhere}
+footer{border-top:1px solid #292929;padding-top:10px;margin-top:14px;color:#aaa;font-size:12px}
+</style>
+</head>
+<body>
+<header><img src="./icons/icon-192.png" width="46" height="46" alt=""><h1>Uso das IAs</h1>
+<button id="refresh"><span aria-hidden="true">↻</span> Atualizar</button></header>
+<div id="stamp">Atualizado em —</div>
+<p role="status" id="notice">Carregando…</p>
+<main></main>
+<script>
+const key='sb_publishable_jECr2uAxOdUmm2QQRDlX0g_7I_gyTF-'
+const endpoint='https://ascgsuslggagznjaeurk.supabase.co/rest/v1/uso_ias?select=fonte,dados,atualizado_em'
+const main=document.querySelector('main')
+const notice=document.querySelector('#notice')
+const button=document.querySelector('button')
+const dateFormat=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short',hourCycle:'h23'})
+function date(value){
+  if(!value) return '—'
+  if(!/^\d{4}-\d\d-\d\d/.test(value)) return String(value)
+  const d=new Date(value)
+  return isNaN(d)?'—':dateFormat.format(d).replace(',','')
+}
+const number=n=>Number.isFinite(n)?n.toLocaleString('pt-BR'):'—'
+const money=n=>'US$ '+n.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})
+function add(parent,tag,text='',cls=''){
+  const el=document.createElement(tag)
+  el.textContent=text
+  el.className=cls
+  parent.append(el)
+  return el
+}
+function bar(card,label,pct,reset,bot=false){
+  const row=add(card,'div',label,'row')
+  const value=Number.isFinite(pct)?Math.max(0,Math.min(100,pct)):null
+  add(row,'b',value===null?'—':number(value)+'%')
+  const fill=add(add(card,'div','','track'),'div')
+  fill.style.width=(value??0)+'%'
+  if(value>80) fill.style.background='#ff5035'
+  if(reset) add(card,'small',(bot?'reinicia ':'reinicia em ')+date(reset))
+}
+function render(rows){
+  const pc=rows.find(r=>r.fonte==='pc')
+  const bot=rows.find(r=>r.fonte==='grok_bot')
+  const data=pc?.dados??{}
+  const fragment=document.createDocumentFragment()
+  const names={chatgpt:'ChatGPT (Codex)',claude:'Claude',grok_cli:'Grok CLI',kimi:'Kimi K3',grok_bot:'Grok Bot'}
+  for(const [i,id] of Object.keys(names).entries()){
+    const isBot=id==='grok_bot'
+    const d=isBot?bot?.dados:data[id]
+    const card=add(fragment,'article')
+    const title=add(card,'h2',names[id])
+    title.dataset.id='0'+(i+1)
+    if(!d || (id==='kimi' && d.instalado===false)){
+      add(card,'small','sem dados')
+      continue
+    }
+    if(id==='chatgpt' && d.plano) add(title,'em',d.plano)
+    const limits=id==='chatgpt'||(id==='claude' && d.percentual_limite_disponivel===true &&
+      [d.uso_5h_pct,d.uso_semana_pct].some(Number.isFinite))
+    if(limits || isBot){
+      if(!isBot) bar(card,'5 horas',d.uso_5h_pct,d.reset_5h)
+      bar(card,'Semana',d.uso_semana_pct,d.reset_semana,isBot)
+      if(isBot && Number.isFinite(d.creditos_extras_usd))
+        add(card,'div','Créditos extras: '+money(d.creditos_extras_usd),'row')
+    }else{
+      const stats=add(card,'div','','stats')
+      add(add(stats,'div','Tokens hoje'),'strong',number(d.tokens_hoje))
+      add(add(stats,'div','Tokens em 7 dias'),'strong',number(d.tokens_7d))
+      if(id==='claude' && Number.isFinite(d.custo_estimado_usd_hoje))
+        add(card,'div','Custo estimado hoje: '+money(d.custo_estimado_usd_hoje),'row')
+    }
+    const read=isBot?(d.atualizado_em||bot.atualizado_em):(d.leitura_limites_em||d.limites_lidos_em||data.gerado_em||pc?.atualizado_em)
+    if(read) add(card,'footer','Leitura · '+date(read))
+  }
+  document.querySelector('#stamp').textContent='Atualizado em '+date(pc?.atualizado_em)
+  main.replaceChildren(fragment)
+}
+const storageKey='uso-ias:'+location.pathname.replace(/index\.html$/,'')
+async function refresh(){
+  if(button.disabled) return
+  button.disabled=true
+  const controller=new AbortController()
+  const timer=setTimeout(()=>controller.abort(),15000)
+  try{
+    const response=await fetch(endpoint,{headers:{apikey:key,Authorization:'Bearer '+key},cache:'no-store',signal:controller.signal})
+    if(!response.ok) throw Error()
+    const rows=await response.json()
+    render(rows)
+    notice.textContent=''
+    try{localStorage.setItem(storageKey,JSON.stringify(rows))}catch{}
+  }catch{
+    notice.textContent='Falha ao atualizar. Nova tentativa em breve.'
+  }finally{
+    clearTimeout(timer)
+    button.disabled=false
+  }
+}
+render([])
+try{render(JSON.parse(localStorage.getItem(storageKey)||'[]'))}catch{}
+button.onclick=refresh
+document.addEventListener('visibilitychange',()=>{if(!document.hidden) refresh()})
+setInterval(refresh,60000)
+refresh()
+if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{notice.textContent='Modo offline indisponível.'})
+</script>
+</body>
+</html>
