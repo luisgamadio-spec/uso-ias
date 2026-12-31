@@ -1,5 +1,5 @@
 const prefix = 'uso-ias-' + self.registration.scope + '-'
-const version = prefix + 'v1'
+const version = prefix + 'v2'
 const files = ['./','./index.html','./manifest.json','./icons/icon-192.png','./icons/icon-512.png','./icons/icon-maskable-512.png']
 const urls = new Set(files.map(path => new URL(path,self.registration.scope).href))
 self.addEventListener('install', event => event.waitUntil(
