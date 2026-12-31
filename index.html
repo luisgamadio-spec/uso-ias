@@ -19,6 +19,8 @@ button:disabled{opacity:.55}
 #notice{color:#ffab71;font-size:13px}
 article{background:#111;border:1px solid #252525;border-top:2px solid var(--accent);border-radius:15px;padding:16px 18px;margin-top:15px}
 h2{font-size:18px;letter-spacing:-.4px;margin:0 0 15px}
+h2.shared{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 10px;overflow-wrap:anywhere;line-height:1.3}
+.shared em{grid-column:2;justify-self:start;margin:0}
 h2:before{content:attr(data-id);font:12px monospace;color:var(--accent);border-right:1px solid #444;padding-right:10px}
 em{margin-left:auto;font:600 11px system-ui;text-transform:uppercase;letter-spacing:1px;color:var(--accent);background:#311c0f;padding:4px 8px;border-radius:6px}
 .row{justify-content:space-between;margin-top:14px;font-size:14px}
@@ -59,9 +61,8 @@ const periods={'5h':'5 horas',semana:'Semana',semana_fable:'Semana (Fable)',mes:
 const cards=[
   ['chatgpt','ChatGPT (Codex)',['5h','semana']],
   ['claude','Claude Code',['5h','semana','semana_fable']],
-  ['grok_cli','Grok CLI',['semana']],
-  ['kimi','Kimi K3',['5h','mes','semana']],
-  ['grok_bot','Grok Bot',['semana']]
+  ['grok_cli','Grok (Grok Bot + Grok CLI, limite compartilhado)',['semana']],
+  ['kimi','Kimi K3',['5h','mes','semana']]
 ]
 function bar(card,label,pct,reset){
   const value=Math.max(0,Math.min(100,pct))
@@ -76,14 +77,19 @@ function render(rows){
   const pc=rows.find(r=>r.fonte==='pc')
   const bot=rows.find(r=>r.fonte==='grok_bot')
   const data=pc?.dados??{}
+  const cli=data.grok_cli
+  const grok=Number.isFinite(cli?.uso_semana_pct) && cli.percentual_limite_disponivel!==false
+    ? cli : bot?.dados
+  const plan=cli?.plano || bot?.dados?.plano
   const fragment=document.createDocumentFragment()
   for(const [i,[id,name,keys]] of cards.entries()){
-    const d=(id==='grok_bot'?bot?.dados:data[id])??{}
+    const shared=id==='grok_cli'
+    const d=(shared?grok:data[id])??{}
     const card=add(fragment,'article')
-    const title=add(card,'h2',name)
+    const title=add(card,'h2',name,shared?'shared':'')
     title.dataset.id='0'+(i+1)
-    if(id==='grok_cli' && d.plano) add(title,'em',d.plano)
-    const available=id==='chatgpt'||id==='grok_bot'||d.percentual_limite_disponivel===true
+    if(shared && plan) add(title,'em',plan)
+    const available=id==='chatgpt'||shared||d.percentual_limite_disponivel===true
     const valid=keys.filter(key=>Number.isFinite(d['uso_'+key+'_pct']))
     if(!available || !valid.length){
       add(card,'b','% indisponível')
